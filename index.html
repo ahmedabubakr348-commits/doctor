@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AB DRAFT — Engineering Drawing Studio</title>
+<style>
+:root{--navy:#0d0d0f;--deep:#1c1c21;--cyan:#d4af37;--teal:#d4af37;--gray:#e6ebf2;--amber:#ffb020}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--navy);color:var(--gray);display:grid;grid-template-rows:54px 1fr 28px;overflow:hidden;font-size:13px}
+header{display:flex;align-items:center;gap:6px;padding:0 12px;background:linear-gradient(90deg,var(--navy),var(--deep));border-bottom:2px solid var(--cyan);overflow-x:auto}
+header h1{font-size:17px;letter-spacing:1px;margin:0 0 0 14px;direction:ltr;white-space:nowrap}
+header h1 span{color:var(--cyan);font-size:10px;font-weight:400;letter-spacing:2px;margin-left:8px}
+.sp{flex:1}
+button{font:inherit;color:var(--gray);background:#26262c;border:1px solid #5c4d1f;border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+button:hover{background:#34343c}
+button:disabled{opacity:.4;cursor:default}
+button.on{background:var(--teal);border-color:#f0d27a;color:#1a1400}
+button.warn{background:#4a1a22;border-color:#8a3a47}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+main{display:grid;grid-template-columns:196px 1fr 236px;min-height:0}
+aside{background:#151518;padding:10px;overflow:auto;border-inline:1px solid #3a3320}
+aside h2{font-size:13px;color:var(--cyan);margin:14px 0 6px}
+aside h2:first-child{margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;font-size:12px}
+.grid svg{width:46px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.modes{display:grid;gap:6px}
+#stage{overflow:auto;direction:ltr;background:radial-gradient(#2b2616 1px,transparent 1.2px) 0 0/22px 22px,#0c0c0e}
+#holder{width:max-content;margin:0 auto}
+#wrap{position:relative;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.55)}
+#gcv,#cv,#svg{position:absolute;left:0;top:0;width:100%;height:100%}
+#svg{overflow:visible;touch-action:none;user-select:none}
+#svg.move #hit{cursor:default}
+#svg.draw #hit{cursor:crosshair}
+#svg.erase #hit{cursor:none}
+#svg.draw .tool{pointer-events:none}
+.tool:not(.sel) .rh,.tool:not(.sel) .hd{display:none}
+.tool.sel .body{filter:drop-shadow(0 0 1.5px #ffb020)}
+.tool .body,.tool .leg{cursor:move}
+.rh,.hd{cursor:grab}
+label{display:block;margin:8px 0 3px;color:#c9c9cf}
+input[type=number],input[type=color]{background:#0c0c0e;color:var(--gray);border:1px solid #5c4d1f;border-radius:5px;padding:4px 6px;width:100%}
+input[type=color]{height:32px;padding:2px}
+input[type=range]{width:100%}
+.row{display:flex;align-items:center;gap:6px}
+.row input[type=checkbox]{width:16px;height:16px}
+.hint{color:#9a9aa3;line-height:1.6;margin:6px 0}
+#selbox{background:#0c0c0e;border:1px solid #3a3320;border-radius:8px;padding:8px}
+footer{display:flex;gap:18px;align-items:center;padding:0 12px;background:#0a0a0c;border-top:1px solid #3a3320;color:#a8a8b0;direction:rtl;white-space:nowrap;overflow:hidden}
+footer b{color:var(--cyan);font-weight:600}
+@media(max-width:900px){main{grid-template-columns:150px 1fr 190px}}
+</style>
+</head>
+<body>
+<header>
+  <svg width="34" height="34" viewBox="0 0 40 40" aria-label="AB"><rect x="1" y="1" width="38" height="38" rx="6" fill="#0d0d0f" stroke="#d4af37" stroke-width="2"/><g fill="none" stroke="#d4af37" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M6 31L13.5 9L21 31M9 24H18"/><path d="M25 9H29.5A5 5 0 0 1 29.5 19.5H25M25 19.5H30A5.5 5.5 0 0 1 30 31H25Z"/></g></svg>
+  <h1>AB DRAFT <span>ENGINEERING DRAWING STUDIO</span></h1>
+  <button id="bUndo" title="Ctrl+Z">تراجع</button>
+  <button id="bRedo" title="Ctrl+Y">إعادة</button>
+  <button id="bClear" class="warn">مسح الرسم</button>
+  <span class="sp"></span>
+  <button id="bGrid" class="on">الشبكة</button>
+  <button id="bZout">تصغير −</button>
+  <button id="bZin">تكبير +</button>
+  <button id="bZreset">ملاءمة الشاشة</button>
+  <span class="sp"></span>
+  <button id="bSave">حفظ المشروع</button>
+  <button id="bLoad">فتح مشروع</button>
+  <button id="bExport">تصدير PNG</button>
+  <input type="file" id="fileIn" accept=".abd,.json" hidden>
+</header>
+
+<main>
+  <aside>
+    <h2>وضع العمل</h2>
+    <div class="modes">
+      <button data-mode="move" class="on">تحريك الأدوات وتدويرها</button>
+      <button data-mode="pencil">قلم رسم</button>
+      <button data-mode="erase">ممحاة</button>
+    </div>
+    <h2>أدوات الرسم (اضغط لوضعها على اللوحة)</h2>
+    <div class="grid" id="toolBtns">
+      <button data-add="compass"><svg viewBox="0 0 44 30"><path d="M22 4L10 27M22 4L34 27"/><circle cx="22" cy="4" r="2.5"/></svg>برجل</button>
+      <button data-add="ruler"><svg viewBox="0 0 44 30"><rect x="3" y="9" width="38" height="12"/><path d="M9 9v5M15 9v4M21 9v5M27 9v4M33 9v5"/></svg>مسطرة</button>
+      <button data-add="tsquare"><svg viewBox="0 0 44 30"><rect x="3" y="4" width="6" height="22"/><rect x="9" y="12" width="32" height="6"/></svg>T-Square</button>
+      <button data-add="protractor"><svg viewBox="0 0 44 30"><path d="M4 25A18 18 0 0 1 40 25Z"/><path d="M22 25v-5"/></svg>منقلة</button>
+      <button data-add="t3060"><svg viewBox="0 0 44 30"><path d="M5 26H39L5 5Z"/></svg>مثلث 30/60</button>
+      <button data-add="t45"><svg viewBox="0 0 44 30"><path d="M8 27H36V3Z" transform="translate(-4 0)"/></svg>مثلث 45</button>
+    </div>
+    <h2>طريقة الاستخدام</h2>
+    <p class="hint">• في وضع التحريك: اسحب الأداة لتحريكها، والدائرة الصفراء لتدويرها.<br>
+    • للرسم بحافة مسطرة أو مثلث: اختر «قلم رسم» ثم ابدأ السحب بجوار الحافة وسيلتصق الخط بها.<br>
+    • البرجل: النقطة الزرقاء = السن، البرتقالية = القلم (تغيير الفتحة)، الدائرة الكبيرة = المفصل (دوّرها لرسم القوس).<br>• المثلثات: قرّب أي ضلع مستقيم من حافة T-Square العلوية فينجذب ويتحرك معها، واسحبه بعيدًا لفصله. المنقلة تنجذب برفق إلى 0° عند الاقتراب منه.</p>
+  </aside>
+
+  <section id="stage"><div id="holder"><div id="wrap">
+    <canvas id="gcv"></canvas>
+    <canvas id="cv"></canvas>
+    <svg id="svg" class="move" viewBox="0 0 500 350" preserveAspectRatio="none" style="direction:ltr">
+      <rect id="hit" x="-200" y="-200" width="1000" height="800" fill="transparent"/>
+      <rect x="0" y="0" width="500" height="350" fill="none" stroke="#0b1f3a" stroke-width=".5" pointer-events="none"/>
+      <g id="tools"></g>
+      <g id="ecur" pointer-events="none" display="none"><circle id="ecir" r="4" fill="rgba(255,120,150,.12)" stroke="#e5546f" stroke-width=".4" stroke-dasharray="1.5 1"/><rect x="-9" y="-4.5" width="18" height="9" rx="1.5" fill="#f4a6b4" stroke="#8c2f43" stroke-width=".5" transform="rotate(-20)"/></g>
+    </svg>
+  </div></div></section>
+
+  <aside>
+    <h2>خصائص القلم</h2>
+    <label for="pColor">اللون</label><input type="color" id="pColor" value="#111111">
+    <label for="pWidth">سُمك الخط: <b id="pWv">0.5</b> mm</label><input type="range" id="pWidth" min="0.2" max="2" step="0.1" value="0.5">
+    <label for="eSize">حجم الممحاة: <b id="eSv">8</b> mm</label><input type="range" id="eSize" min="3" max="30" step="1" value="8">
+    <label class="row"><input type="checkbox" id="snapChk" checked> تثبيت الزوايا (Angle Snapping)</label>
+    <p class="hint">يثبّت التدوير عند 0° 30° 45° 60° 90° 180° 270° وما يكافئها.</p>
+    <h2>الشبكة</h2>
+    <label class="row"><input type="checkbox" id="gMajor" checked> خطوط رئيسية كل 10 mm</label>
+    <label class="row"><input type="checkbox" id="gMinor" checked> تقسيم فرعي كل 1 mm</label>
+    <label for="gOp">الشفافية: <b id="gOv">50</b>%</label><input type="range" id="gOp" min="10" max="100" step="5" value="50">
+    <label class="row"><input type="checkbox" id="gExp"> تضمين الشبكة عند تصدير PNG</label>
+    <h2>الأداة المحددة</h2>
+    <div id="selbox"></div>
+    <h2>الورقة</h2>
+    <p class="hint">500 × 350 mm — أفقي (10:7)<br>1 وحدة = 1 mm</p>
+  </aside>
+</main>
+
+<footer><span id="stMode"></span><span id="stPos">—</span><span id="stSnap"></span><span id="stZoom"></span></footer>
+
+<script>
+/* ========== 1) CONSTANTS & STATE ========== */
+const SHEET_W=500, SHEET_H=350, K=5;              // K = canvas pixels per mm
+const L_LEG=130;                                    // compass leg length (mm)
+const NS='http://www.w3.org/2000/svg';
+const $=s=>document.querySelector(s);
+const svg=$('#svg'), layer=$('#tools'), cv=$('#cv'), ctx=cv.getContext('2d');
+cv.width=SHEET_W*K; cv.height=SHEET_H*K;
+const gcv=$('#gcv'); gcv.width=cv.width; gcv.height=cv.height;
+const state={grid:{on:true,major:true,minor:true,op:.5,exp:false},ops:[],redo:[],tools:[],sel:null,mode:'move',color:'#111111',width:0.5,eraser:8,snap:true,zoom:1,nextId:1};
+const NAMES={ruler:'مسطرة',tsquare:'T-Square',t3060:'مثلث 30°/60°',t45:'مثلث 45°',protractor:'منقلة',compass:'برجل'};
+let drag=null, cur=null;
+
+/* ========== 2) MATH HELPERS ========== */
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const f2=n=>+n.toFixed(2);
+const SNAPS=[0,30,45,60,90,120,135,150,180,210,225,240,270,300,315,330,360];
+function snapDeg(a){
+  a=((a%360)+360)%360;
+  if(!state.snap) return a;
+  for(const s of SNAPS) if(Math.abs(a-s)<3) return s%360;
+  return a;
+}
+function toMM(e){
+  const r=svg.getBoundingClientRect();
+  return {x:(e.clientX-r.left)/r.width*SHEET_W, y:(e.clientY-r.top)/r.height*SHEET_H};
+}
+
+/* ========== 3) TOOL DEFINITIONS (shape, edges, rotation handle) ========== */
+function protractorSvg(){
+  const R=90; let d='',tx='';
+  for(let deg=0;deg<=180;deg++){
+    const a=deg*Math.PI/180, l=deg%10==0?10:deg%5==0?7:4;
+    d+=`M${f2(R*Math.cos(a))},${f2(-R*Math.sin(a))}L${f2((R-l)*Math.cos(a))},${f2(-(R-l)*Math.sin(a))}`;
+    if(deg%10==0){
+      const x1=(R-15)*Math.cos(a),y1=-(R-15)*Math.sin(a),x2=(R-26)*Math.cos(a),y2=-(R-26)*Math.sin(a);
+      tx+=`<text transform="translate(${f2(x1)} ${f2(y1)}) rotate(${90-deg})" font-size="4.2" text-anchor="middle" dominant-baseline="middle" fill="#083344">${deg}</text>`;
+      tx+=`<text transform="translate(${f2(x2)} ${f2(y2)}) rotate(${90-deg})" font-size="3.4" text-anchor="middle" dominant-baseline="middle" fill="#5c6b7a">${180-deg}</text>`;
+    }
+  }
+  let bt='',bl='';
+  for(let i=-90;i<=90;i++){const l=i%10==0?6:i%5==0?4:2.5;bt+=`M${i},0v${l}`;if(i%10==0)bl+=`<text x="${i}" y="10.3" font-size="3" text-anchor="middle" fill="#083344">${(i+90)/10}</text>`;}
+  const fill='fill="rgba(18,181,214,.2)" stroke="#0b7285" stroke-width=".6"';
+  return `<path d="M-96,0H96V12H-96Z" ${fill}/><path d="M-90,0A90,90 0 0 1 90,0Z" ${fill}/><path d="${d}" stroke="#083344" stroke-width=".25" fill="none"/>${tx}<path d="M-4,0H4M0,-4V4" stroke="#c1121f" stroke-width=".5"/><path d="${bt}" stroke="#083344" stroke-width=".25" fill="none"/>${bl}`;
+}
+function triDef(raw,angles){
+  const cx=(raw[0][0]+raw[1][0]+raw[2][0])/3, cy=(raw[0][1]+raw[1][1]+raw[2][1])/3;
+  const p=raw.map(q=>[q[0]-cx,q[1]-cy]), inn=p.map(q=>[q[0]*.5,q[1]*.5]);
+  const path=a=>'M'+a.map(q=>f2(q[0])+','+f2(q[1])).join('L')+'Z';
+  const m=[(p[1][0]+p[2][0])/2,(p[1][1]+p[2][1])/2], l=Math.hypot(m[0],m[1]);
+  const labels=p.map((q,i)=>`<text x="${f2(q[0]*.7)}" y="${f2(q[1]*.7)}" font-size="5" text-anchor="middle" dominant-baseline="middle" fill="#083344">${angles[i]}°</text>`).join('');
+  let tk='',tt='';
+  [[p[0],p[1]],[p[1],p[2]],[p[2],p[0]]].forEach(([a,b])=>{
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
+    let nx=-uy,ny=ux; if(nx*(-a[0])+ny*(-a[1])<0){nx=-nx;ny=-ny;}
+    for(let k=0;k<=len;k++){
+      const l=k%10==0?6:k%5==0?4:2.5,x=a[0]+ux*k,y=a[1]+uy*k;
+      tk+=`M${f2(x)},${f2(y)}l${f2(nx*l)},${f2(ny*l)}`;
+      if(k%10==0&&k>0&&k+4<len) tt+=`<text x="${f2(x+nx*9)}" y="${f2(y+ny*9)}" font-size="3.4" text-anchor="middle" dominant-baseline="middle" fill="#083344">${k/10}</text>`;
+    }});
+  const P=q=>({x:q[0],y:q[1]});
+  return {rot:true,
+    svg:`<path d="${path(p)} ${path(inn)}" fill="rgba(18,181,214,.25)" fill-rule="evenodd" stroke="#0b7285" stroke-width=".6"/>${labels}<path d="${tk}" stroke="#083344" stroke-width=".25" fill="none"/>${tt}`,
+    parts:[p],
+    edges:[[P(p[0]),P(p[1])],[P(p[1]),P(p[2])],[P(p[2]),P(p[0])]],
+    handle:{x:m[0]+m[0]/l*13,y:m[1]+m[1]/l*13}};
+}
+function tsTicks(){
+  let d='',tx='';
+  for(let i=0;i<=520;i++){const l=i%10==0?7:i%5==0?5:3;d+=`M${i},-11v${l}`;
+    if(i%10==0&&i>0) tx+=`<text x="${i}" y="3" font-size="4" text-anchor="middle" fill="#3b230c">${i/10}</text>`;}
+  return `<path d="${d}" stroke="#3b230c" stroke-width=".25" fill="none"/>${tx}`;
+}
+const PROT_ARC=Array.from({length:13},(_,i)=>[90*Math.cos(Math.PI*i/12),-90*Math.sin(Math.PI*i/12)]);
+const DEF={
+  ruler:{rot:true,handle:{x:162,y:0},parts:[[[-150,-17],[150,-17],[150,17],[-150,17]]],
+    edges:[[{x:-150,y:-17},{x:150,y:-17}],[{x:-150,y:17},{x:150,y:17}]],
+    svg:(()=>{let d='',tx='';
+      for(let i=0;i<=300;i++){const l=i%10==0?9:i%5==0?6:3.5,x=-150+i;d+=`M${x},-17v${l}`;
+        if(i%10==0&&i>0&&i<300) tx+=`<text x="${x}" y="-4" font-size="4" text-anchor="middle" fill="#083344">${i/10}</text>`;}
+      return `<rect x="-150" y="-17" width="300" height="34" rx="1" fill="rgba(18,181,214,.22)" stroke="#0b7285" stroke-width=".6"/><path d="${d}" stroke="#083344" stroke-width=".25" fill="none"/>${tx}`;})()},
+  tsquare:{rot:false,handle:null,parts:[[[0,-11],[520,-11],[520,11],[0,11]],[[-24,-50],[0,-50],[0,50],[-24,50]]],
+    edges:[[{x:0,y:-11},{x:520,y:-11}],[{x:0,y:11},{x:520,y:11}]],
+    svg:`<rect x="-24" y="-50" width="24" height="100" rx="2" fill="#7a4b1c" stroke="#3b230c" stroke-width=".6"/><rect x="0" y="-11" width="520" height="22" fill="rgba(222,170,100,.82)" stroke="#6b4416" stroke-width=".6"/>${tsTicks()}`},
+  t3060:triDef([[0,0],[173.2,0],[0,-100]],[90,30,60]),
+  t45:triDef([[0,0],[140,0],[0,-140]],[90,45,45]),
+  protractor:{rot:true,handle:{x:0,y:26},parts:[[[-96,0],[96,0],[96,12],[-96,12]],PROT_ARC],
+    edges:[[{x:-90,y:0},{x:90,y:0}]],svg:protractorSvg()}
+};
+
+/* ========== 4) TOOL MANAGEMENT ========== */
+const sel=()=>state.tools.find(t=>t.id===state.sel);
+const toolById=id=>state.tools.find(t=>t.id===id);
+
+function geom(t){
+  const ux=Math.cos(t.th),uy=Math.sin(t.th),nx=uy,ny=-ux;
+  const P=t.P,Q={x:P.x+t.r*ux,y:P.y+t.r*uy};
+  const h=Math.sqrt(Math.max(L_LEG*L_LEG-t.r*t.r/4,4));
+  const H={x:P.x+ux*t.r/2+nx*h,y:P.y+uy*t.r/2+ny*h};
+  return {P,Q,H,nx,ny};
+}
+function renderCompass(t){
+  const g=geom(t),P=g.P,Q=g.Q,H=g.H;
+  const line=(a,b)=>`<line class="leg" data-h="M" x1="${f2(a.x)}" y1="${f2(a.y)}" x2="${f2(b.x)}" y2="${f2(b.y)}" stroke="#8d99ae" stroke-width="3.4" stroke-linecap="round"/><line pointer-events="none" x1="${f2(a.x)}" y1="${f2(a.y)}" x2="${f2(b.x)}" y2="${f2(b.y)}" stroke="#2b2d42" stroke-width=".8" stroke-linecap="round"/>`;
+  const mx=(P.x+Q.x)/2-g.nx*7,my=(P.y+Q.y)/2-g.ny*7;
+  t.el.innerHTML=`<g class="body">${line(H,P)}${line(H,Q)}
+    <circle pointer-events="none" cx="${f2(P.x)}" cy="${f2(P.y)}" r="1.1" fill="#111"/>
+    <circle pointer-events="none" cx="${f2(Q.x)}" cy="${f2(Q.y)}" r="1.5" fill="${state.color}" stroke="#333" stroke-width=".3"/>
+    <circle data-h="M" cx="${f2(H.x)}" cy="${f2(H.y)}" r="4.5" fill="#123a6b" stroke="#12b5d6" stroke-width="1"/>
+    <text pointer-events="none" x="${f2(mx)}" y="${f2(my)}" font-size="4" text-anchor="middle" fill="#0b4f60">R = ${t.r.toFixed(1)} mm</text></g>
+    <circle class="hd" data-h="P" cx="${f2(P.x)}" cy="${f2(P.y)}" r="5" fill="rgba(18,181,214,.25)" stroke="#12b5d6" stroke-width=".8"/>
+    <circle class="hd" data-h="Q" cx="${f2(Q.x)}" cy="${f2(Q.y)}" r="5" fill="rgba(255,176,32,.3)" stroke="#ffb020" stroke-width=".8"/>
+    <circle class="hd" data-h="H" cx="${f2(H.x)}" cy="${f2(H.y)}" r="8" fill="rgba(255,176,32,.35)" stroke="#ffb020" stroke-width=".8" stroke-dasharray="2 1.5"/>`;
+}
+function updateTool(t){
+  if(t.type==='compass') renderCompass(t);
+  else t.el.setAttribute('transform',`translate(${f2(t.x)} ${f2(t.y)}) rotate(${f2(t.rot)})`);
+}
+function buildEl(t){
+  const g=document.createElementNS(NS,'g');
+  g.setAttribute('class','tool'); g.dataset.id=t.id;
+  if(t.type!=='compass'){
+    const d=DEF[t.type];
+    g.innerHTML=`<g class="body">${d.svg}</g>`+(d.handle?`<circle class="rh" cx="${f2(d.handle.x)}" cy="${f2(d.handle.y)}" r="6" fill="#ffb020" stroke="#fff" stroke-width="1"/>`:'');
+  }
+  t.el=g; layer.appendChild(g); updateTool(t);
+}
+function addTool(type){
+  if(type==='tsquare'){const ex=state.tools.find(t=>t.type==='tsquare'); if(ex){select(ex.id);setMode('move');return;}}
+  const id=state.nextId++;
+  const t=type==='compass'?{id,type,P:{x:250,y:240},r:60,th:-Math.PI/4,pen:true}
+    :{id,type,x:type==='tsquare'?0:250,y:type==='tsquare'?90:175,rot:0};
+  state.tools.push(t); buildEl(t); freeSpot(t); setMode('move'); select(id);
+}
+function removeTool(){
+  const t=sel(); if(!t) return;
+  if(t.type==='tsquare') state.tools.forEach(k=>k.att=null);
+  t.el.remove(); state.tools=state.tools.filter(x=>x!==t); state.sel=null; refreshProps();
+}
+function select(id){
+  state.sel=id;
+  state.tools.forEach(t=>t.el.classList.toggle('sel',t.id===id));
+  if(id!==null){const t=sel(); layer.appendChild(t.el);}
+  refreshProps();
+}
+function worldEdges(){
+  const out=[];
+  for(const t of state.tools){
+    if(t.type==='compass') continue;
+    const a=t.rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    for(const e of DEF[t.type].edges)
+      out.push(e.map(q=>({x:t.x+q.x*c-q.y*s,y:t.y+q.x*s+q.y*c})));
+  }
+  return out;
+}
+function nearEdge(p,tol=4){
+  let best=null,bd=tol;
+  for(const [a,b] of worldEdges()){
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
+    const t=clamp((p.x-a.x)*ux+(p.y-a.y)*uy,0,len);
+    const d=Math.hypot(p.x-(a.x+ux*t),p.y-(a.y+uy*t));
+    if(d<bd){bd=d;best={a,ux,uy,len,t0:t};}
+  }
+  return best;
+}
+
+/* ========== MAGNETS & COLLISIONS ========== */
+// All magnet strengths/thresholds are tunable here.
+const SNAP={pull:.35,           // max soft pull fraction toward the snap pose (0..1)
+  triAngle:7, triDist:6,        // triangle attaches within these (deg, mm)
+  relAngle:10, relDist:8,       // ...and detaches beyond these (hysteresis)
+  triLock:.15,                  // closeness (0..1) at which the triangle locks fully
+  protAngle:6, protPull:.6, protLock:.12, // protractor magnet toward 0 deg
+  overlap:.4};                  // mm of penetration tolerated (touching is allowed)
+const norm180=a=>((a+180)%360+360)%360-180;
+function triSnap(t,raw,full){
+  const ts=state.tools.find(x=>x.type==='tsquare');
+  const out={x:raw.x,y:raw.y,rot:raw.rot,att:null};
+  if(!ts) return out;
+  const lineY=ts.y-11, ed=DEF[t.type].edges, a0=raw.rot*Math.PI/180, c=Math.cos(a0), sn=Math.sin(a0);
+  let best=null;
+  for(let i=0;i<3;i++){
+    const [a,b]=ed[i], ux=b.x-a.x, uy=b.y-a.y, len=Math.hypot(ux,uy), nx=ux/len, ny=uy/len;
+    const phi=Math.atan2(uy,ux)*180/Math.PI, cr=nx*(-a.y)-ny*(-a.x);   // side of centroid vs edge
+    const rt=cr<0?-phi:-phi+180, yT=lineY-Math.abs(cr);                 // body always sits above the blade
+    const dev=Math.abs(norm180(raw.rot-rt));
+    const mx=(a.x+b.x)/2, my=(a.y+b.y)/2, gap=Math.abs(raw.y+mx*sn+my*c-lineY);
+    const was=t.att&&t.att.e===i, aT=was?SNAP.relAngle:SNAP.triAngle, dT=was?SNAP.relDist:SNAP.triDist;
+    if(dev<aT&&gap<dT){const sc=Math.max(dev/aT,gap/dT); if(!best||sc<best.sc) best={i,sc,rt,yT,was};}
+  }
+  if(best){
+    const p=(full||best.was||best.sc<SNAP.triLock)?1:SNAP.pull*(1-best.sc);
+    out.rot=raw.rot+norm180(best.rt-raw.rot)*p; out.y=raw.y+(best.yT-raw.y)*p;
+    if(p===1) out.att={e:best.i};
+  }
+  return out;
+}
+function protMag(r){
+  const s=Math.abs(r)/SNAP.protAngle;
+  if(s>=1) return r;
+  if(s<SNAP.protLock) return 0;
+  return r*(1-SNAP.protPull*(1-s));
+}
+function shapesOf(t){
+  const a=t.rot*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);
+  return DEF[t.type].parts.map(P=>P.map(q=>({x:t.x+q[0]*c-q[1]*sn,y:t.y+q[0]*sn+q[1]*c})));
+}
+function satDepth(A,B){
+  let min=1e9;
+  for(const P of [A,B]) for(let i=0;i<P.length;i++){
+    const a=P[i],b=P[(i+1)%P.length]; let nx=a.y-b.y,ny=b.x-a.x; const l=Math.hypot(nx,ny)||1; nx/=l; ny/=l;
+    let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;
+    for(const q of A){const d=q.x*nx+q.y*ny;a0=Math.min(a0,d);a1=Math.max(a1,d);}
+    for(const q of B){const d=q.x*nx+q.y*ny;b0=Math.min(b0,d);b1=Math.max(b1,d);}
+    const o=Math.min(a1,b1)-Math.max(a0,b0); if(o<=0) return 0; min=Math.min(min,o);
+  }
+  return min;
+}
+function inConvex(p,poly){
+  let pos=0,neg=0;
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length],d=((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x))/(Math.hypot(b.x-a.x,b.y-a.y)||1);
+    if(d>SNAP.overlap)pos++; else if(d<-SNAP.overlap)neg++;
+  }
+  return pos===poly.length||neg===poly.length;
+}
+function compassPts(t){
+  const g=geom(t),pts=[g.P,g.Q,g.H];
+  for(let i=1;i<7;i++){const u=i/7;
+    pts.push({x:g.H.x+(g.P.x-g.H.x)*u,y:g.H.y+(g.P.y-g.H.y)*u},{x:g.H.x+(g.Q.x-g.H.x)*u,y:g.H.y+(g.Q.y-g.H.y)*u});}
+  return pts;
+}
+function pairHit(a,b){
+  if(a.type==='compass'&&b.type==='compass') return false;
+  if(a.type==='compass'||b.type==='compass'){
+    const c=a.type==='compass'?a:b,o=a===c?b:a,sh=shapesOf(o);
+    return compassPts(c).some(p=>sh.some(poly=>inConvex(p,poly)));
+  }
+  const A=shapesOf(a),B=shapesOf(b);
+  return A.some(x=>B.some(y=>satDepth(x,y)>SNAP.overlap));
+}
+const isTri=o=>o.type==='t3060'||o.type==='t45';
+function triTsOverlap(){
+  const ts=state.tools.find(x=>x.type==='tsquare'); if(!ts) return false;
+  return state.tools.some(k=>isTri(k)&&!k.att&&pairHit(k,ts));
+}
+function collisionCount(items){
+  let n=0;
+  for(const a of items) for(const b of state.tools){
+    if(items.includes(b)) continue;
+    // set squares may glide over the T-square blade while dragging (they lie on top of it); a final overlap is undone on release
+    if(drag&&((isTri(a)&&b.type==='tsquare')||(a.type==='tsquare'&&isTri(b)))) continue;
+    if(a.att&&b.type==='tsquare') continue;           // allowed contact: triangle on T-square
+    if(b.att&&a.type==='tsquare') continue;
+    if(pairHit(a,b)) n++;
+  }
+  return n;
+}
+const collidesAny=items=>collisionCount(items)>0;
+function freeSpot(t){
+  const spots=[];
+  for(let y=175;y<=330;y+=25) spots.push([250,y]);
+  for(let y=20;y<175;y+=25) spots.push([250,y]);
+  for(let y=30;y<=330;y+=20) for(let x=60;x<=440;x+=20) spots.push([x,y]);
+  for(const [x,y] of spots){
+    if(t.type==='compass') t.P={x,y:Math.min(y+65,340)}; else if(t.type==='tsquare') t.y=y; else {t.x=x;t.y=y;}
+    updateTool(t); if(!collidesAny([t])) return;
+  }
+}
+
+/* ========== 5) DRAWING LAYER (strokes are stored as operations) ========== */
+function drawStroke(c,op){
+  c.save();
+  c.globalCompositeOperation=op.erase?'destination-out':'source-over';
+  c.strokeStyle=c.fillStyle=op.color||'#000';
+  c.lineWidth=op.w*K; c.lineCap=c.lineJoin='round';
+  const p=op.pts;
+  c.beginPath();
+  if(p.length===1){c.arc(p[0].x*K,p[0].y*K,op.w*K/2,0,7);c.fill();}
+  else{c.moveTo(p[0].x*K,p[0].y*K);for(let i=1;i<p.length;i++)c.lineTo(p[i].x*K,p[i].y*K);c.stroke();}
+  c.restore();
+}
+function redraw(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  for(const op of state.ops){ if(op.clear) ctx.clearRect(0,0,cv.width,cv.height); else drawStroke(ctx,op); }
+  updateUndo();
+}
+function pushOp(op){state.ops.push(op);state.redo=[];updateUndo();}
+function undo(){if(!state.ops.length)return;state.redo.push(state.ops.pop());redraw();}
+function redo(){if(!state.redo.length)return;state.ops.push(state.redo.pop());redraw();}
+function clearAll(){if(!state.ops.length)return;pushOp({clear:true});redraw();}
+function updateUndo(){$('#bUndo').disabled=!state.ops.length;$('#bRedo').disabled=!state.redo.length;}
+
+function startStroke(p){
+  const erase=state.mode==='erase';
+  cur={erase,color:state.color,w:erase?state.eraser:state.width,pts:[p]};
+  if(!erase){
+    const lk=nearEdge(p);
+    if(lk){cur.lock=lk;const s={x:lk.a.x+lk.ux*lk.t0,y:lk.a.y+lk.uy*lk.t0};cur.pts=[s,{...s}];}
+  }
+  drawStroke(ctx,cur);
+}
+function doStroke(e,p){
+  if(cur.lock){
+    const k=cur.lock,t=clamp((p.x-k.a.x)*k.ux+(p.y-k.a.y)*k.uy,0,k.len);
+    cur.pts[1]={x:k.a.x+k.ux*t,y:k.a.y+k.uy*t};
+    redraw(); drawStroke(ctx,cur); return;
+  }
+  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+  for(const ev of (evs.length?evs:[e])){
+    const q=toMM(ev),l=cur.pts[cur.pts.length-1];
+    if(Math.hypot(q.x-l.x,q.y-l.y)<0.05) continue;
+    cur.pts.push(q); drawStroke(ctx,{...cur,pts:cur.pts.slice(-2)});
+  }
+}
+
+/* ===== GRID (separate layer, never part of drawing geometry; 1 unit = 1 mm) ===== */
+function paintGrid(cvs){
+  const c=cvs.getContext('2d'), g=state.grid;
+  c.clearRect(0,0,c.canvas.width,c.canvas.height);
+  if(!g.on) return;
+  const line=(step,w,alpha,col)=>{
+    c.save();c.globalAlpha=alpha;c.strokeStyle=col;c.lineWidth=w;c.beginPath();
+    for(let x=0;x<=SHEET_W;x+=step){c.moveTo(x*K,0);c.lineTo(x*K,SHEET_H*K);}
+    for(let y=0;y<=SHEET_H;y+=step){c.moveTo(0,y*K);c.lineTo(SHEET_W*K,y*K);}
+    c.stroke();c.restore();
+  };
+  if(g.minor) line(1,1,g.op*.35,'#5b7288');
+  if(g.major) line(10,2,g.op,'#3d5a78');
+}
+function syncGridUI(){$('#bGrid').classList.toggle('on',state.grid.on);}
+
+/* ========== 6) POINTER INTERACTION ========== */
+svg.addEventListener('pointerdown',e=>{
+  const p=toMM(e);
+  if(state.mode==='move'){
+    const g=e.target.closest('.tool');
+    if(!g){select(null);return;}
+    e.preventDefault();
+    const t=toolById(+g.dataset.id); select(t.id);
+    const hEl=e.target.closest('[data-h]');
+    const kind=e.target.classList.contains('rh')?'rot':(hEl?hEl.dataset.h:'M');
+    drag={t,kind,p0:p,o:t.type==='compass'?{P:{...t.P}}:{x:t.x,y:t.y,rot:t.rot},la:t.type==='compass'?Math.atan2(p.y-t.P.y,p.x-t.P.x):0};
+    drag.snap=state.tools.filter(k=>k.type!=='compass').map(k=>({k,x:k.x,y:k.y,rot:k.rot,att:k.att}));
+    drag.n0=collisionCount(t.type==='tsquare'?[t,...state.tools.filter(k=>k.att)]:[t]);
+    if(kind==='H') drag.stroke={erase:false,color:state.color,w:state.width,pts:[geom(t).Q]};
+    return;
+  }
+  e.preventDefault(); startStroke(p);
+});
+function doDrag(p){
+  const {t,kind,p0,o}=drag, dx=p.x-p0.x, dy=p.y-p0.y;
+  if(t.type==='compass'){
+    const pv={P:t.P,r:t.r,th:t.th};
+    if(kind==='P'||kind==='M'){const c1={x:clamp(o.P.x+dx,0,SHEET_W),y:clamp(o.P.y+dy,0,SHEET_H)};
+      for(const c of [c1,{x:c1.x,y:pv.P.y},{x:pv.P.x,y:c1.y},pv.P]){t.P=c;if(collisionCount([t])<=drag.n0)break;}}
+    else if(kind==='Q'){
+      const vx=p.x-t.P.x,vy=p.y-t.P.y;
+      t.r=clamp(Math.hypot(vx,vy),5,250);
+      t.th=snapDeg(Math.atan2(vy,vx)*180/Math.PI)*Math.PI/180;
+      if(collisionCount([t])>drag.n0){t.r=pv.r;t.th=pv.th;}
+    }else if(kind==='H'){
+      const a=Math.atan2(p.y-t.P.y,p.x-t.P.x);
+      let d=a-drag.la; while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI;
+      drag.la=a;
+      const n=Math.max(1,Math.ceil(Math.abs(d)/.03)),b0=drag.stroke.pts.length;
+      for(let i=0;i<n;i++){t.th+=d/n; if(collisionCount([t])>drag.n0){t.th-=d/n;break;} if(t.pen) drag.stroke.pts.push(geom(t).Q);}
+      if(t.pen&&drag.stroke.pts.length>b0) drawStroke(ctx,{...drag.stroke,pts:drag.stroke.pts.slice(b0-1)});
+    }
+    renderCompass(t);
+  }else if(t.type==='tsquare'){
+    const kids=state.tools.filter(k=>k.att),old=kids.map(k=>k.y),oy=t.y,dd=clamp(o.y+dy,0,SHEET_H)-oy;
+    const apply=d=>{t.y=oy+d;kids.forEach((k,i)=>k.y=clamp(old[i]+d,0,SHEET_H));};
+    apply(dd); if(collisionCount([t,...kids])>drag.n0) apply(0);
+    updateTool(t); kids.forEach(updateTool);
+  }else{
+    const prev={x:t.x,y:t.y,rot:t.rot,att:t.att},tri=t.type==='t3060'||t.type==='t45';
+    let raw;
+    if(kind==='rot'){
+      const h=DEF[t.type].handle,off=Math.atan2(h.y,h.x)*180/Math.PI,ang=Math.atan2(p.y-t.y,p.x-t.x)*180/Math.PI-off;
+      raw={x:o.x,y:o.y,rot:t.type==='protractor'?norm180(ang):snapDeg(ang)};
+    }else raw={x:clamp(o.x+dx,0,SHEET_W),y:clamp(o.y+dy,0,SHEET_H),rot:o.rot};
+    let pose={...raw,att:t.att};
+    if(tri) pose=triSnap(t,raw);
+    else if(t.type==='protractor'&&kind==='rot') pose.rot=protMag(raw.rot);
+    pose.rot=((pose.rot%360)+360)%360;
+    for(const c of [pose,{...pose,y:prev.y,att:prev.att},{...pose,x:prev.x,att:prev.att},prev]){
+      Object.assign(t,c); if(collisionCount([t])<=drag.n0) break;
+    }
+    updateTool(t);
+  }
+  syncFields();
+}
+function endAll(){
+  if(cur){
+    if(!cur.erase||cur.pts.length>=1) pushOp({erase:cur.erase,color:cur.color,w:cur.w,pts:cur.pts});
+    cur=null;
+  }
+  if(drag){
+    if(drag.stroke&&drag.t.pen&&drag.stroke.pts.length>1) pushOp(drag.stroke);
+    if(isTri(drag.t)&&!drag.t.att){const r=triSnap(drag.t,{x:drag.t.x,y:drag.t.y,rot:drag.t.rot},true);if(r.att){Object.assign(drag.t,r);updateTool(drag.t);}}   // magnet settles on release
+    if(drag.t.type!=='compass'&&triTsOverlap()) drag.snap.forEach(s=>{Object.assign(s.k,{x:s.x,y:s.y,rot:s.rot,att:s.att});updateTool(s.k);});
+    drag=null; refreshProps();
+  }
+}
+window.addEventListener('pointermove',e=>{
+  const p=toMM(e);
+  const inside=p.x>=0&&p.x<=SHEET_W&&p.y>=0&&p.y<=SHEET_H;
+  $('#stPos').innerHTML=inside?`X: <b>${p.x.toFixed(1)}</b> mm &nbsp; Y: <b>${p.y.toFixed(1)}</b> mm`:'—';
+  if(state.mode==='erase'){
+    $('#ecur').setAttribute('display','');
+    $('#ecur').setAttribute('transform',`translate(${f2(p.x)} ${f2(p.y)})`);
+  }
+  if(drag) doDrag(p);
+  else if(cur) doStroke(e,p);
+  else if(state.mode==='pencil') $('#stSnap').innerHTML=nearEdge(p)?'<b>الرسم سيلتصق بحافة الأداة</b>':'';
+});
+window.addEventListener('pointerup',endAll);
+window.addEventListener('pointercancel',endAll);
+
+/* ========== 7) UI ========== */
+function setMode(m){
+  state.mode=m;
+  svg.setAttribute('class',m==='move'?'move':'draw '+m);
+  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  $('#ecur').setAttribute('display','none');
+  $('#ecir').setAttribute('r',state.eraser/2);
+  $('#stMode').innerHTML='الوضع: <b>'+{move:'تحريك الأدوات',pencil:'قلم رسم',erase:'ممحاة'}[m]+'</b>';
+  $('#stSnap').innerHTML='';
+}
+function refreshProps(){
+  const t=sel(),el=$('#selbox');
+  if(!t){el.innerHTML='<p class="hint" style="margin:0">اضغط على أداة فوق الورقة لتحديدها.</p>';return;}
+  let h=`<b>${NAMES[t.type]}</b>`;
+  if(t.type==='compass') h+=`<label for="fRad">نصف القطر (mm)</label><input type="number" id="fRad" min="5" max="250" step="0.5" value="${t.r.toFixed(1)}">
+    <label class="row"><input type="checkbox" id="fPen" ${t.pen?'checked':''}> القلم نازل (يرسم عند التدوير)</label>`;
+  else if(DEF[t.type].rot) h+=`<label for="fAng">زاوية الدوران (°)</label><input type="number" id="fAng" step="1" value="${f2(t.rot)}">`;
+  else h+=`<p class="hint">تتحرك رأسيًا فقط وتبقى أفقية.</p>`;
+  h+=`<p style="margin:10px 0 0"><button id="fDel" class="warn">حذف الأداة</button></p>`;
+  el.innerHTML=h;
+  const r=$('#fRad'),pn=$('#fPen'),a=$('#fAng');
+  if(r) r.onchange=()=>{t.r=clamp(+r.value||60,5,250);renderCompass(t);};
+  if(pn) pn.onchange=()=>{t.pen=pn.checked;};
+  if(a) a.onchange=()=>{t.rot=((+a.value||0)%360+360)%360;updateTool(t);};
+  $('#fDel').onclick=removeTool;
+}
+function syncFields(){
+  const t=sel(); if(!t) return;
+  const r=$('#fRad'),a=$('#fAng');
+  if(r&&document.activeElement!==r) r.value=t.r.toFixed(1);
+  if(a&&document.activeElement!==a) a.value=f2(t.rot);
+}
+function applyZoom(){
+  const st=$('#stage');
+  const fit=Math.min((st.clientWidth-200)/SHEET_W,(st.clientHeight-90)/SHEET_H);
+  const s=Math.max(fit,.2)*state.zoom;
+  const w=$('#wrap');
+  w.style.width=SHEET_W*s+'px'; w.style.height=SHEET_H*s+'px';
+  $('#holder').style.padding=`40px ${f2(s*90)}px 40px ${f2(s*40)}px`;
+  $('#stZoom').innerHTML='التكبير: <b>'+Math.round(state.zoom*100)+'%</b>';
+}
+function setZoom(z){state.zoom=clamp(z,.5,4);applyZoom();}
+
+/* ========== 8) SAVE / LOAD / EXPORT ========== */
+function download(name,blob){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function saveProject(){
+  const tools=state.tools.map(({el,...r})=>r);
+  download('project.abd',new Blob([JSON.stringify({app:'AB DRAFT',v:2,sheet:{w:SHEET_W,h:SHEET_H},grid:state.grid,ops:state.ops,tools})],{type:'application/json'}));
+}
+function loadProject(txt){
+  try{
+    const d=JSON.parse(txt);
+    state.tools.forEach(t=>t.el.remove());
+    if(d.grid){Object.assign(state.grid,d.grid);paintGrid(gcv);syncGridUI();}
+    state.tools=[];state.ops=d.ops||[];state.redo=[];state.sel=null;
+    for(const t of d.tools||[]){state.tools.push(t);state.nextId=Math.max(state.nextId,t.id+1);buildEl(t);}
+    redraw();refreshProps();
+  }catch(err){alert('تعذر فتح الملف: ملف مشروع غير صالح.');}
+}
+function exportPNG(){
+  const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  if(state.grid.exp&&state.grid.on) x.drawImage(gcv,0,0);
+  x.drawImage(cv,0,0);
+  c.toBlob(b=>download('ab-draft-500x350mm.png',b),'image/png');
+}
+
+/* ========== 9) WIRING ========== */
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addTool(b.dataset.add));
+$('#bUndo').onclick=undo; $('#bRedo').onclick=redo; $('#bClear').onclick=clearAll;
+$('#bZin').onclick=()=>setZoom(state.zoom*1.25); $('#bZout').onclick=()=>setZoom(state.zoom/1.25);
+$('#bZreset').onclick=()=>setZoom(1);
+$('#bSave').onclick=saveProject; $('#bExport').onclick=exportPNG;
+$('#bLoad').onclick=()=>$('#fileIn').click();
+$('#fileIn').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(loadProject);e.target.value='';};
+$('#pColor').oninput=e=>{state.color=e.target.value;const t=sel();if(t&&t.type==='compass')renderCompass(t);};
+$('#pWidth').oninput=e=>{state.width=+e.target.value;$('#pWv').textContent=e.target.value;};
+$('#eSize').oninput=e=>{state.eraser=+e.target.value;$('#eSv').textContent=e.target.value;$('#ecir').setAttribute('r',state.eraser/2);};
+$('#snapChk').onchange=e=>{state.snap=e.target.checked;};
+function gridChange(){paintGrid(gcv);syncGridUI();}
+$('#bGrid').onclick=()=>{state.grid.on=!state.grid.on;gridChange();};
+$('#gMajor').onchange=e=>{state.grid.major=e.target.checked;gridChange();};
+$('#gMinor').onchange=e=>{state.grid.minor=e.target.checked;gridChange();};
+$('#gOp').oninput=e=>{state.grid.op=e.target.value/100;$('#gOv').textContent=e.target.value;gridChange();};
+$('#gExp').onchange=e=>{state.grid.exp=e.target.checked;};
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT') return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();}
+  else if(e.key==='Delete'||e.key==='Backspace'){removeTool();}
+});
+$('#stage').addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();setZoom(state.zoom*(e.deltaY<0?1.1:1/1.1));}},{passive:false});
+window.addEventListener('resize',applyZoom);
+setMode('move'); refreshProps(); applyZoom(); redraw(); paintGrid(gcv);
+</script>
+</body>
+</html>
